@@ -1,4 +1,4 @@
-﻿namespace ECinema.Models
+﻿namespace ECinema.APIV9.Models
 {
     public class Cart
     {

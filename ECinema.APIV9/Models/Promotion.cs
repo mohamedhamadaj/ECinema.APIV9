@@ -1,6 +1,6 @@
 ﻿using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 
-namespace ECinema.Models
+namespace ECinema.APIV9.Models
 {
     public class Promotion
     {

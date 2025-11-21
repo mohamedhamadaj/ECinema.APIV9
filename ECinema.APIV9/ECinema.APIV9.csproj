@@ -1,9 +1,10 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net9.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>64e4fad4-1617-464b-b3ca-538686836fc5</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,10 +21,7 @@
 		</PackageReference>
 		<PackageReference Include="Stripe.net" Version="50.0.0" />
 		
+		
 	</ItemGroup>
-
-  <ItemGroup>
-    <Folder Include="Controllers\" />
-  </ItemGroup>
 
 </Project>

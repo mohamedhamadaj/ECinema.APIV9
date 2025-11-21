@@ -1,6 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 
-namespace ECinema.Models
+namespace ECinema.APIV9.Models
 {
     public class Category
     {

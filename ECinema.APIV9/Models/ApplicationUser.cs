@@ -1,6 +1,6 @@
 ﻿using Microsoft.AspNetCore.Identity;
 
-namespace ECinema.Models
+namespace ECinema.APIV9.Models
 {
     public class ApplicationUser : IdentityUser
     {

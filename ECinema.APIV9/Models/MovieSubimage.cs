@@ -1,6 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 
-namespace ECinema.Models
+namespace ECinema.APIV9.Models
 {
     
     public class MovieSubimage
