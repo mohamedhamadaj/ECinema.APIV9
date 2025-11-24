@@ -2,7 +2,7 @@
 
 namespace ECinema.APIV9.DTOs.Response
 {
-    public class ApplicationUserRespomse
+    public class ApplicationUserResponse
     {
         public string ApplicationUserId { get; set; } = string.Empty;
         public string FullName { get; set; } = string.Empty;

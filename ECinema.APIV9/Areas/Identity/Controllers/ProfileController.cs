@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 
-namespace ECinema.APIV9.Areas.Identity
+namespace ECinema.APIV9.Areas.Identity.Controllers
 {
     [Area("Identity")]
     [Route("[area]/[controller]")]
@@ -35,7 +35,7 @@ namespace ECinema.APIV9.Areas.Identity
             //    PhoneNumber = user.PhoneNumber
             //};
 
-            var userRequest = user.Adapt<ApplicationUserRespomse>();
+            var userRequest = user.Adapt<ApplicationUserResponse>();
 
             return Ok(userRequest);
         }

@@ -1,10 +1,14 @@
-﻿
-using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.IdentityModel.Tokens;
+using Stripe;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
 
 
-namespace ECinema.APIV9.Areas.Identity
+namespace ECinema.APIV9.Areas.Identity.Controllers
 {
     [Area("Identity")]
     [Route("[area]/[controller]")]
@@ -14,10 +18,10 @@ namespace ECinema.APIV9.Areas.Identity
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly IEmailSender _emailSender;
         private readonly SignInManager<ApplicationUser> _signInManager;
-        private readonly Repository<ApplicationUserOTP> _applicationUserOTPRepository;
+        private readonly IRepository<ApplicationUserOTP> _applicationUserOTPRepository;
 
         public AccountController(UserManager<ApplicationUser> userManager, IEmailSender emailSender, SignInManager<ApplicationUser> signInManager
-            , Repository<ApplicationUserOTP> applicationUserOTPRepository)
+            , IRepository<ApplicationUserOTP> applicationUserOTPRepository)
         {
             _userManager = userManager;
             _emailSender = emailSender;
@@ -87,6 +91,44 @@ namespace ECinema.APIV9.Areas.Identity
             });
         }
 
+        [HttpPost("ResendEmailConfirmation")]
+        public async Task<IActionResult> ResendEmailConfirmation(ResendEmailConfirmationRequest resendEmailConfirmationRequest)
+        {
+
+            var user = await _userManager.FindByNameAsync(resendEmailConfirmationRequest.UserNameOrEmail) ?? await _userManager.FindByEmailAsync(resendEmailConfirmationRequest.UserNameOrEmail);
+
+            if (user is null)
+            {
+                return NotFound(new ErrorModelResponse
+                {
+                    Code = "Invalid Cred",
+                    Description = "Invalid User Name / Email OR Password"
+                });
+            }
+
+            if (user.EmailConfirmed)
+            {
+                return BadRequest(new ErrorModelResponse
+                {
+                    Code = "Email Already Confirmed",
+                    Description = "Email Already Confirmed"
+                }); ;
+            }
+
+            // Send Confirmation Mail
+            var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+            var link = Url.Action(nameof(ConfirmMail), "Account", new { area = "Identity", token, userId = user.Id }, Request.Scheme);
+
+            await _emailSender.SendEmailAsync(user.Email!, "Ecommerce 519 - Resend Confirm Your Email!"
+                , $"<h1>Confirm Your Email By Clicking <a href='{link}'>Here</a></h1>");
+
+            return Ok(new
+            {
+                msg = "Login Successfully"
+            });
+        }
+
+
         [HttpPost ("Login")]
         public async Task<IActionResult> Login(LoginRequest loginRequest)
         {
@@ -126,49 +168,36 @@ namespace ECinema.APIV9.Areas.Identity
                     });
             }
 
-            return Ok(new
+            //Generat Token
+
+            var userRoles = await _userManager.GetRolesAsync(user);
+
+            var cliams = (new[]
             {
-                msg = "Login Successfully"
+                new Claim(JwtRegisteredClaimNames.Sub,user.UserName!),
+                new Claim(JwtRegisteredClaimNames.Email,user.Email!),
+                new Claim(JwtRegisteredClaimNames.NameId,user.Id),
+                new Claim(JwtRegisteredClaimNames.Typ,string.Join(",",userRoles)),
+                new Claim(JwtRegisteredClaimNames.Jti,Guid.NewGuid().ToString())
             });
-        }
 
-        [HttpPost ("ResendEmailConfirmation")]
-        public async Task<IActionResult> ResendEmailConfirmation(ResendEmailConfirmationRequest resendEmailConfirmationRequest)
-        {
-
-            var user = await _userManager.FindByNameAsync(resendEmailConfirmationRequest.UserNameOrEmail) ?? await _userManager.FindByEmailAsync(resendEmailConfirmationRequest.UserNameOrEmail);
-
-            if (user is null)
-            {
-                return NotFound(new ErrorModelResponse
-                {
-                    Code = "Invalid Cred",
-                    Description = "Invalid User Name / Email OR Password"
-                });
-            }
-
-            if (user.EmailConfirmed)
-            {
-                return BadRequest(new ErrorModelResponse
-                {
-                    Code = "Email Already Confirmed",
-                    Description = "Email Already Confirmed"
-                }); ;
-            }
-
-            // Send Confirmation Mail
-            var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
-            var link = Url.Action(nameof(ConfirmMail), "Account", new { area = "Identity", token, userId = user.Id }, Request.Scheme);
-
-            await _emailSender.SendEmailAsync(user.Email!, "Ecommerce 519 - Resend Confirm Your Email!"
-                , $"<h1>Confirm Your Email By Clicking <a href='{link}'>Here</a></h1>");
+            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(
+                "78AC997A9C4A9251DE1542A1C9BB578AC997A9C4A9251DE1542A1C9BB5"));
+            var signInCredential = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+            var tokens = (new JwtSecurityToken(
+                issuer: "https://localhost:7152/",
+                audience: "https://localhost:7152,https://localhost:4200",
+                claims: cliams,
+                expires: DateTime.UtcNow.AddMinutes(30),
+                signingCredentials: signInCredential
+            ));
 
             return Ok(new
             {
-                msg = "Login Successfully"
+                token = new JwtSecurityTokenHandler().WriteToken(tokens),
+                validTo ="30 min"
             });
         }
-
 
         [HttpPost("ForgetPassword")]
         public async Task<IActionResult> ForgetPassword(ForgetPasswordRequest forgetPasswordRequest)

@@ -3,12 +3,15 @@ using ECinema.APIV9.Utilities.DBInitilizer;
 using ECinema.APIV9.Utility;
 using ECinema.APIV9.Utility.DBInitilizer;
 using ECinema.APIV9.Utitlies;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 using Scalar;
 using Scalar.AspNetCore;
 using Stripe;
+using System.Text;
 using static Microsoft.EntityFrameworkCore.DbLoggerCategory.Database;
 namespace ECinema.APIV9
 {
@@ -70,12 +73,34 @@ namespace ECinema.APIV9
             builder.Services.Configure<StripeSettings>(builder.Configuration.GetSection("Stripe"));
             StripeConfiguration.ApiKey = builder.Configuration["Stripe:SecretKey"];
 
+            builder.Services.AddAuthentication(option =>
+            {
+                option.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+                option.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+            })
+
+            .AddJwtBearer(confi =>
+             {
+                 confi.TokenValidationParameters = new TokenValidationParameters
+                 {
+                     ValidateAudience = true,
+                     ValidateIssuer = true,
+                     ValidateLifetime = true,
+                     ValidateIssuerSigningKey = true,
+                     ValidIssuer = "https://localhost:7152/",
+                     ValidAudience = "https://localhost:7152,https://localhost:4200",
+                     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes("78AC997A9C4A9251DE1542A1C9BB578AC997A9C4A9251DE1542A1C9BB5"))
+                 };
+             });
+
             var app = builder.Build();
 
             // Initialize Database
             var scope = app.Services.CreateScope();
             var service = scope.ServiceProvider.GetService<IDBInitializer>();
             service!.Initialize();
+
+            app.UseStaticFiles();
 
             // Configure the HTTP request pipeline.
             if (app.Environment.IsDevelopment())
@@ -86,6 +111,7 @@ namespace ECinema.APIV9
 
             app.UseHttpsRedirection();
 
+            app.UseAuthentication();
             app.UseAuthorization();
 
 
