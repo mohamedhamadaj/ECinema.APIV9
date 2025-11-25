@@ -1,4 +1,6 @@
-﻿using Microsoft.AspNetCore.Identity;
+﻿using ECinema.APIV9.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
@@ -6,6 +8,7 @@ using Stripe;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using System.Threading.Tasks;
 
 
 namespace ECinema.APIV9.Areas.Identity.Controllers
@@ -19,14 +22,16 @@ namespace ECinema.APIV9.Areas.Identity.Controllers
         private readonly IEmailSender _emailSender;
         private readonly SignInManager<ApplicationUser> _signInManager;
         private readonly IRepository<ApplicationUserOTP> _applicationUserOTPRepository;
+        private readonly ITokenService _tokenService;
 
         public AccountController(UserManager<ApplicationUser> userManager, IEmailSender emailSender, SignInManager<ApplicationUser> signInManager
-            , IRepository<ApplicationUserOTP> applicationUserOTPRepository)
+            , IRepository<ApplicationUserOTP> applicationUserOTPRepository, ITokenService tokenService)
         {
             _userManager = userManager;
             _emailSender = emailSender;
             _signInManager = signInManager;
             _applicationUserOTPRepository = applicationUserOTPRepository;
+            _tokenService = tokenService;
         }
 
         [HttpPost("Register")]
@@ -172,30 +177,60 @@ namespace ECinema.APIV9.Areas.Identity.Controllers
 
             var userRoles = await _userManager.GetRolesAsync(user);
 
-            var cliams = (new[]
+            var claims = (new[]
             {
-                new Claim(JwtRegisteredClaimNames.Sub,user.UserName!),
-                new Claim(JwtRegisteredClaimNames.Email,user.Email!),
-                new Claim(JwtRegisteredClaimNames.NameId,user.Id),
-                new Claim(JwtRegisteredClaimNames.Typ,string.Join(",",userRoles)),
+                new Claim(ClaimTypes.Name,user.UserName!),
+                new Claim(ClaimTypes.Email,user.Email!),
+                new Claim(ClaimTypes.NameIdentifier,user.Id),
+                new Claim(ClaimTypes.Role,string.Join(",",userRoles)),
                 new Claim(JwtRegisteredClaimNames.Jti,Guid.NewGuid().ToString())
             });
 
-            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(
-                "78AC997A9C4A9251DE1542A1C9BB578AC997A9C4A9251DE1542A1C9BB5"));
-            var signInCredential = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-            var tokens = (new JwtSecurityToken(
-                issuer: "https://localhost:7152/",
-                audience: "https://localhost:7152,https://localhost:4200",
-                claims: cliams,
-                expires: DateTime.UtcNow.AddMinutes(30),
-                signingCredentials: signInCredential
-            ));
+            var accessToken = _tokenService.GenerateAccessToken(claims);
+            var refreshToken = _tokenService.GenerateRefreshToken();
 
+            user.RefreshToken = refreshToken;
+            user.RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(7);
+
+            await _userManager.UpdateAsync(user);
             return Ok(new
             {
-                token = new JwtSecurityTokenHandler().WriteToken(tokens),
-                validTo ="30 min"
+                Token = accessToken,
+                ValidTo = "30 min",
+                RefreshToken = refreshToken,
+                RefreshTokenExpiration = "7 Days"
+            });
+        }
+
+        [HttpPost]
+        [Route("Refresh")]
+        public async Task<IActionResult> Refresh(TokenApiRequest tokenApiRequest)
+        {
+            if (tokenApiRequest is null ||tokenApiRequest.AccessToken is null || tokenApiRequest.RefreshToken is null )
+                return BadRequest("Invalid client request");
+
+            string accessToken = tokenApiRequest.AccessToken;
+            string refreshToken = tokenApiRequest.RefreshToken;
+
+            var principal = _tokenService.GetPrincipalFromExpiredToken(accessToken);
+            var username = principal.Identity.Name; //this is mapped to the Name claim by default
+
+            var user =  _userManager.Users.FirstOrDefault(u => u.UserName == username);
+
+            if (user is null || user.RefreshToken != refreshToken || user.RefreshTokenExpiryTime <= DateTime.Now)
+                return BadRequest("Invalid client request");
+
+            var newAccessToken = _tokenService.GenerateAccessToken(principal.Claims);
+            var newRefreshToken = _tokenService.GenerateRefreshToken();
+
+            user.RefreshToken = newRefreshToken;
+
+            await _userManager.UpdateAsync(user);
+            return Ok(new
+            {
+                Token = newAccessToken,
+                ValidTo = "30 min",
+                RefreshToken = newRefreshToken
             });
         }
 
@@ -287,6 +322,19 @@ namespace ECinema.APIV9.Areas.Identity.Controllers
                    
 
             return Ok();
+        }
+
+        [HttpPost, Authorize]
+        [Route("Revoke")]
+        // Revokes the refresh token of the logged-in user
+        public async Task<IActionResult> Revoke()
+        {
+            var username = User.Identity.Name;
+            var user = _userManager.Users.FirstOrDefault(u => u.UserName == username);
+            if (user == null) return BadRequest();
+            user.RefreshToken = null;
+            await _userManager.UpdateAsync(user);
+            return NoContent();
         }
 
     }

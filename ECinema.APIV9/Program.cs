@@ -1,4 +1,5 @@
 using ECinema.APIV9.Configrations;
+using ECinema.APIV9.Services;
 using ECinema.APIV9.Utilities.DBInitilizer;
 using ECinema.APIV9.Utility;
 using ECinema.APIV9.Utility.DBInitilizer;
@@ -68,6 +69,7 @@ namespace ECinema.APIV9
             builder.Services.AddScoped<IRepository<Seat>, Repository<Seat>>();
             builder.Services.AddScoped<IRepository<Promotion>, Repository<Promotion>>();
 
+
             builder.Services.RegisterMapsterConfig();
 
             builder.Services.Configure<StripeSettings>(builder.Configuration.GetSection("Stripe"));
@@ -92,6 +94,8 @@ namespace ECinema.APIV9
                      IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes("78AC997A9C4A9251DE1542A1C9BB578AC997A9C4A9251DE1542A1C9BB5"))
                  };
              });
+            builder.Services.AddTransient<ITokenService, Services.TokenService>();
+
 
             var app = builder.Build();
 
